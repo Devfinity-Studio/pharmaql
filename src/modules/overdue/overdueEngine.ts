@@ -271,25 +271,30 @@ export async function evaluateMROverdueStatus(
 						String(m.ID) !== String(mrInfo.ID),
 				);
 
-				for (const peer of peers) {
+				const eligiblePeers = peers.filter((peer) => {
 					const peerId = String(peer.ID);
-					// Check if peer has an admin exemption
 					const peerOverride = (overrides as any)[peerId] || {};
 					const peerExemption =
 						Boolean(peerOverride.unblockedUntil) &&
 						new Date(peerOverride.unblockedUntil).getTime() > now.getTime();
+					return !peerExemption;
+				});
 
-					if (peerExemption) continue;
+				const peerResults = await Promise.all(
+					eligiblePeers.map(async (peer) => {
+						const peerId = String(peer.ID);
+						const peerOut = await getMRwisePeriodicalOutstanding({
+							mrId: peerId,
+							compCode,
+							fromDate: "2026-04-01",
+							toDate: new Date().toISOString().split("T")[0],
+							locNo: mrInfo.locNo || "11",
+						});
+						return { peer, peerId, peerOut };
+					}),
+				);
 
-					// Query peer outstanding
-					const peerOut = await getMRwisePeriodicalOutstanding({
-						mrId: peerId,
-						compCode,
-						fromDate: "2026-04-01",
-						toDate: new Date().toISOString().split("T")[0],
-						locNo: mrInfo.locNo || "11",
-					});
-
+				for (const { peer, peerId, peerOut } of peerResults) {
 					const peerItems = (
 						peerOut.success && peerOut.data ? peerOut.data : []
 					) as OverduePeriodicalOutstandingRow[];
