@@ -10,7 +10,7 @@ import {
 	ShieldAlert,
 	ShieldCheck,
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
 	InputOTP,
@@ -57,7 +57,6 @@ export function LoginForm() {
 	const [successMsg, setSuccessMsg] = useState("");
 	const [loading, setLoading] = useState(false);
 	const [blockedInfo, setBlockedInfo] = useState<any>(null);
-	const router = useRouter();
 
 	useEffect(() => {
 		if (requestedMode === "admin" || isDevAccess) {
@@ -72,17 +71,21 @@ export function LoginForm() {
 		setSuccessMsg("");
 		setBlockedInfo(null);
 
-		const res = await requestMrOtp(email);
-		if (!res.success) {
-			if (res.statusDetails?.isBlocked) {
-				setBlockedInfo(res.statusDetails);
+		try {
+			const res = await requestMrOtp(email);
+			if (!res.success) {
+				if (res.statusDetails?.isBlocked) {
+					setBlockedInfo(res.statusDetails);
+				} else {
+					setError(res.error || "Failed to send OTP.");
+				}
 			} else {
-				setError(res.error || "Failed to send OTP.");
+				setSuccessMsg(res.message || `OTP sent to ${res.email}`);
+				setStep("otp");
 			}
-			setLoading(false);
-		} else {
-			setSuccessMsg(res.message || `OTP sent to ${res.email}`);
-			setStep("otp");
+		} catch (err: any) {
+			setError(err?.message || "Network error while sending OTP. Please try again.");
+		} finally {
 			setLoading(false);
 		}
 	}
@@ -92,18 +95,22 @@ export function LoginForm() {
 		setLoading(true);
 		setError("");
 
-		const res = await verifyMrOtp(email, otp);
-		if (!res.success) {
-			if ((res as any).statusDetails?.isBlocked) {
-				setBlockedInfo((res as any).statusDetails);
+		try {
+			const res = await verifyMrOtp(email, otp);
+			if (!res.success) {
+				if ((res as any).statusDetails?.isBlocked) {
+					setBlockedInfo((res as any).statusDetails);
+				} else {
+					setError(res.error || "Invalid OTP code.");
+				}
+				setLoading(false);
 			} else {
-				setError(res.error || "Invalid OTP code.");
+				setBlockedInfo(null);
+				window.location.assign("/dashboard");
 			}
+		} catch (err: any) {
+			setError(err?.message || "Verification failed. Please try again.");
 			setLoading(false);
-		} else {
-			setBlockedInfo(null);
-			router.push("/dashboard");
-			router.refresh();
 		}
 	}
 
@@ -113,19 +120,23 @@ export function LoginForm() {
 		setError("");
 		setBlockedInfo(null);
 
-		const res = await loginAdminOrDev(email, password);
-		if (!res.success) {
-			setError(res.error || "Login failed.");
-			setLoading(false);
-		} else {
-			if (res.user?.role === "DEVELOPER") {
-				router.push("/admin/dev");
-			} else if (res.user?.role === "ADMIN") {
-				router.push("/admin/dashboard");
+		try {
+			const res = await loginAdminOrDev(email, password);
+			if (!res.success) {
+				setError(res.error || "Login failed.");
+				setLoading(false);
 			} else {
-				router.push("/dashboard");
+				const targetPath =
+					res.user?.role === "DEVELOPER"
+						? "/admin/dev"
+						: res.user?.role === "ADMIN"
+							? "/admin/dashboard"
+							: "/dashboard";
+				window.location.assign(targetPath);
 			}
-			router.refresh();
+		} catch (err: any) {
+			setError(err?.message || "Login failed. Please try again.");
+			setLoading(false);
 		}
 	}
 
