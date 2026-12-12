@@ -1,5 +1,21 @@
 import { cookies } from "next/headers";
+import * as React from "react";
 import { type SessionUser, verifySessionToken } from "@/lib/jwt";
+
+const perRequestCache: <T extends (...args: any[]) => any>(fn: T) => T =
+	typeof (React as any).cache === "function"
+		? (React as any).cache
+		: (fn) => fn;
+
+const getCachedMrOverdueStatus = perRequestCache(async (userId: string) => {
+	const { evaluateMROverdueStatus } = await import("./actions/overdueEngine");
+	return evaluateMROverdueStatus(userId);
+});
+
+const getCachedMrInfo = perRequestCache(async (userId: string) => {
+	const { getMRInfo } = await import("./actions/mrInfo");
+	return getMRInfo(userId);
+});
 
 export const AUTH_COOKIE_NAME = "pharmaql_session";
 
@@ -120,16 +136,18 @@ export async function getSession(options?: {
 
 	// For MR users, verify they are not blocked by overdue or admin, and sync live database rank
 	if (user.role === "MR") {
-		const { evaluateMROverdueStatus } = await import("./actions/overdueEngine");
-		const status = await evaluateMROverdueStatus(user.id);
-		if (status.isBlocked) {
-			return null; // Session immediately invalid
+		try {
+			const status = await getCachedMrOverdueStatus(user.id);
+			if (status.isBlocked) {
+				return null; // Session immediately invalid
+			}
+		} catch (err) {
+			console.warn("[Auth] Failed to evaluate MR overdue status:", err);
 		}
 
 		try {
-			const { getMRInfo } = await import("./actions/mrInfo");
 			const { getPermissionsForRank } = await import("@/lib/permissions");
-			const mrDetails = await getMRInfo(user.id);
+			const mrDetails = await getCachedMrInfo(user.id);
 			if (mrDetails) {
 				const liveRank = mrDetails.rank || 3;
 				const livePerms = getPermissionsForRank(liveRank);
