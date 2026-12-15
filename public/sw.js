@@ -1,11 +1,10 @@
 // @ts-nocheck
-// PharmaQL PWA Service Worker v1.0.0
-const CACHE_NAME = "pharmaql-pwa-v1";
+// PharmaQL PWA Service Worker v1.0.1
+const CACHE_NAME = "pharmaql-pwa-v2";
 
 const PRECACHE_ASSETS = [
 	"/",
 	"/login",
-	"/dashboard",
 	"/devfinity.png",
 	"/favicons/android-chrome-192x192.png",
 	"/favicons/android-chrome-512x512.png",
@@ -140,7 +139,10 @@ self.addEventListener("fetch", (event) => {
 
 	// 3. All other requests: Network-First
 	event.respondWith(
-		fetch(request).catch(() => caches.match(request)),
+		fetch(request).catch(async () => {
+			const cached = await caches.match(request);
+			return cached || Response.error();
+		}),
 	);
 });
 

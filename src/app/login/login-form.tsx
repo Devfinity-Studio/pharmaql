@@ -21,7 +21,7 @@ import {
 	loginAdminOrDev,
 	requestMrOtp,
 	verifyMrOtp,
-} from "@/server/actions/authActions";
+} from "@/modules/auth/authActions";
 
 export function LoginForm() {
 	useEffect(() => {
