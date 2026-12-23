@@ -33,31 +33,32 @@ export async function yieldToMain(): Promise<void> {
 
 export async function getLogoDataUrl(customLogoUrl?: string): Promise<string | null> {
 	if (typeof window === "undefined") return null;
-	const targetUrl = customLogoUrl || "/devfinity.png";
-	if (targetUrl.startsWith("data:")) return targetUrl;
-	try {
-		const res = await fetch(targetUrl);
-		if (!res.ok) {
-			if (customLogoUrl && customLogoUrl !== "/devfinity.png") {
-				const fallback = await fetch("/devfinity.png");
-				if (!fallback.ok) return null;
-				const blob = await fallback.blob();
-				return new Promise((resolve) => {
-					const reader = new FileReader();
-					reader.onloadend = () => resolve(reader.result as string);
-					reader.onerror = () => resolve(null);
-					reader.readAsDataURL(blob);
-				});
-			}
-			return null;
-		}
-		const blob = await res.blob();
-		return new Promise((resolve) => {
+	const rawTarget = customLogoUrl || "/devfinity.png";
+	if (rawTarget.startsWith("data:")) return rawTarget;
+
+	// Proxy external cross-origin logo URLs (e.g. Neon Object Storage) through same-origin /api/tenant/logo to avoid browser CORS blocks
+	const isExternal = rawTarget.startsWith("https://") || rawTarget.startsWith("http://");
+	const targetUrl = isExternal ? "/api/tenant/logo" : rawTarget;
+
+	const blobToDataUrl = (blob: Blob): Promise<string | null> =>
+		new Promise((resolve) => {
 			const reader = new FileReader();
 			reader.onloadend = () => resolve(reader.result as string);
 			reader.onerror = () => resolve(null);
 			reader.readAsDataURL(blob);
 		});
+
+	try {
+		const res = await fetch(targetUrl);
+		if (!res.ok) {
+			if (customLogoUrl && targetUrl !== "/devfinity.png") {
+				const fallback = await fetch("/devfinity.png");
+				if (!fallback.ok) return null;
+				return blobToDataUrl(await fallback.blob());
+			}
+			return null;
+		}
+		return blobToDataUrl(await res.blob());
 	} catch {
 		return null;
 	}
