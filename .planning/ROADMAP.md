@@ -468,13 +468,13 @@
 - [x] **Import Cleanup & Circular Dependency Elimination**: Enforce unidirectional import flows and eliminate circular references across modules.
 - [x] **Verification & Validation**: Ensure zero TypeScript errors (`tsc --noEmit`), all 28 Vitest suites passing, and successful Next.js production build.
 
-## Phase 52: Performance Optimization & Timeout Fallbacks
+## Phase 52: Performance Optimization & Timeout Fallbacks [COMPLETED]
 
 **Goal:** Reduce page and dashboard loading times (incorporating gravitas/performance optimizations) and eliminate application timeout errors by adding resilient timeout fallbacks, auto-refresh recovery, and safe redirect handlers across server actions, API calls, and UI boundaries.
 **Depends on:** Phase 51
-**Status:** Planned (`52-PLAN.md` ready)
+**Status:** Completed
 
-- [ ] **Loading Time & Gravitas Optimization**: Audit slow bottlenecks (session resolution, overdue engine, report queries, SSR streaming) and apply caching, parallelization, and gravitas-driven loading optimizations.
-- [ ] **Application Timeout Fallbacks**: Implement bounded timeouts and graceful fallback handlers on slow server/bridge requests so routes never hang into a Vercel 504/application timeout.
-- [ ] **Auto-Refresh & Safe Redirect Recovery**: Add automatic retry/refresh and clean fallback redirects in error boundaries, loading states, and auth/navigation flows when timeouts or transient failures occur.
-- [ ] **Verification & Validation**: Verify zero TypeScript errors (`tsc --noEmit`), all Vitest suites passing, and clean Next.js production build.
+- [x] **Loading Time & Gravitas Optimization**: Audit slow bottlenecks (session resolution, overdue engine, report queries, SSR streaming) and apply caching, parallelization, and gravitas-driven loading optimizations.
+- [x] **Application Timeout Fallbacks**: Implement bounded timeouts and graceful fallback handlers on slow server/bridge requests so routes never hang into a Vercel 504/application timeout.
+- [x] **Auto-Refresh & Safe Redirect Recovery**: Add automatic retry/refresh and clean fallback redirects in error boundaries, loading states, and auth/navigation flows when timeouts or transient failures occur.
+- [x] **Verification & Validation**: Verify zero TypeScript errors (`tsc --noEmit`), all Vitest suites passing, and clean Next.js production build.

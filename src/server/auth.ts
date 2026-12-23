@@ -9,12 +9,18 @@ const perRequestCache: <T extends (...args: any[]) => any>(fn: T) => T =
 
 const getCachedMrOverdueStatus = perRequestCache(async (userId: string) => {
 	const { evaluateMROverdueStatus } = await import("./actions/overdueEngine");
-	return evaluateMROverdueStatus(userId);
+	return Promise.race([
+		evaluateMROverdueStatus(userId),
+		new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+	]);
 });
 
 const getCachedMrInfo = perRequestCache(async (userId: string) => {
 	const { getMRInfo } = await import("./actions/mrInfo");
-	return getMRInfo(userId);
+	return Promise.race([
+		getMRInfo(userId),
+		new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+	]);
 });
 
 export const AUTH_COOKIE_NAME = "pharmaql_session";
@@ -137,18 +143,23 @@ export async function getSession(options?: {
 	// For MR users, verify they are not blocked by overdue or admin, and sync live database rank
 	if (user.role === "MR") {
 		try {
-			const status = await getCachedMrOverdueStatus(user.id);
-			if (status.isBlocked) {
+			const [status, mrDetails] = await Promise.all([
+				getCachedMrOverdueStatus(user.id).catch((err) => {
+					console.warn("[Auth] Failed to evaluate MR overdue status:", err);
+					return null;
+				}),
+				getCachedMrInfo(user.id).catch((err) => {
+					console.warn("[Auth] Failed to refresh live rank for MR:", err);
+					return null;
+				}),
+			]);
+
+			if (status?.isBlocked) {
 				return null; // Session immediately invalid
 			}
-		} catch (err) {
-			console.warn("[Auth] Failed to evaluate MR overdue status:", err);
-		}
 
-		try {
-			const { getPermissionsForRank } = await import("@/lib/permissions");
-			const mrDetails = await getCachedMrInfo(user.id);
 			if (mrDetails) {
+				const { getPermissionsForRank } = await import("@/lib/permissions");
 				const liveRank = mrDetails.rank || 3;
 				const livePerms = getPermissionsForRank(liveRank);
 				(user as any).rank = liveRank;
@@ -162,7 +173,7 @@ export async function getSession(options?: {
 				(user as any).canViewOverdue = livePerms.canViewOverdue;
 			}
 		} catch (err) {
-			console.warn("[Auth] Failed to refresh live rank for MR:", err);
+			console.warn("[Auth] MR session enrichment warning:", err);
 		}
 	}
 

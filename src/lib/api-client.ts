@@ -94,6 +94,7 @@ async function getDynamicApiConfig(): Promise<{
 
 export interface ApiRequestOptions {
 	ttlSeconds?: number;
+	staleTtlSeconds?: number;
 	forceRefresh?: boolean;
 	bypassCache?: boolean;
 	timeoutMs?: number;
@@ -102,11 +103,40 @@ export interface ApiRequestOptions {
 interface CacheItem<T> {
 	data: ApiResponse<T>;
 	expiresAt: number;
+	staleUntil: number;
 }
 
 const serverCache = new Map<string, CacheItem<any>>();
 const inFlightRequests = new Map<string, Promise<ApiResponse<any>>>();
 const MAX_SERVER_CACHE = 500;
+const DEFAULT_STALE_TTL_SECONDS = 900; // 15-minute SWR grace window
+
+function writeCacheEntry<T>(
+	cacheKey: string,
+	data: ApiResponse<T>,
+	ttlSeconds: number,
+	staleTtlSeconds = DEFAULT_STALE_TTL_SECONDS,
+) {
+	if (serverCache.size >= MAX_SERVER_CACHE) {
+		const oldest = serverCache.keys().next().value;
+		if (oldest) serverCache.delete(oldest);
+	}
+	const now = Date.now();
+	const expiresAt = now + ttlSeconds * 1000;
+	serverCache.set(cacheKey, {
+		data,
+		expiresAt,
+		staleUntil: expiresAt + staleTtlSeconds * 1000,
+	});
+}
+
+function getStaleFallback<T>(cacheKey: string, now: number): ApiResponse<T> | null {
+	const cached = serverCache.get(cacheKey);
+	if (cached && cached.staleUntil > now && cached.data?.success) {
+		return cached.data;
+	}
+	return null;
+}
 
 /**
  * Manually flushes cached API responses in Next.js runtime.
@@ -207,9 +237,9 @@ export async function apiGet<T>(
 		}
 
 		const isReportEndpoint = cleanPath.startsWith("/api/reports") || cleanPath.startsWith("/api/master");
-		const requestTimeoutMs = options?.timeoutMs ?? (isReportEndpoint ? 45000 : 15000);
+		const requestTimeoutMs = options?.timeoutMs ?? (isReportEndpoint ? 18000 : 9000);
 
-		const fetchPromise = (async (): Promise<ApiResponse<T>> => {
+		const executeFetch = async (): Promise<ApiResponse<T>> => {
 			try {
 				const response = await fetch(fullUrl, {
 					method: "GET",
@@ -221,6 +251,10 @@ export async function apiGet<T>(
 				if (!response.ok) {
 					const errText = await response.text();
 					const offline = response.status >= 502 && response.status <= 504;
+					if (offline && !options?.bypassCache) {
+						const stale = getStaleFallback<T>(cacheKey, Date.now());
+						if (stale) return stale;
+					}
 					return {
 						success: false,
 						isOffline: offline,
@@ -236,32 +270,42 @@ export async function apiGet<T>(
 
 				// Cache successful responses
 				if (result.success && !options?.bypassCache && effectiveTtl > 0) {
-					if (serverCache.size >= MAX_SERVER_CACHE) {
-						const oldest = serverCache.keys().next().value;
-						if (oldest) serverCache.delete(oldest);
-					}
-					serverCache.set(cacheKey, {
-						data: result,
-						expiresAt: Date.now() + effectiveTtl * 1000,
-					});
+					writeCacheEntry(cacheKey, result, effectiveTtl, options?.staleTtlSeconds);
 				}
 
 				return result;
 			} catch (error: any) {
 				console.error(`[API Client GET Error] ${path}:`, error.message);
 				const offline = isOfflineError(error);
+				if (offline && !options?.bypassCache) {
+					const stale = getStaleFallback<T>(cacheKey, Date.now());
+					if (stale) return stale;
+				}
 				return {
 					success: false,
 					isOffline: offline,
 					error: offline
-						? "On-premise ERP bridge is unreachable or connection timed out after 6000ms."
+						? `On-premise ERP bridge is unreachable or connection timed out after ${requestTimeoutMs}ms.`
 						: error.message || "Failed to communicate with Database API",
 				};
 			} finally {
 				inFlightRequests.delete(cacheKey);
 			}
-		})();
+		};
 
+		// Serve stale-while-revalidate if within stale window
+		if (!options?.forceRefresh && !options?.bypassCache) {
+			const stale = getStaleFallback<T>(cacheKey, now);
+			if (stale) {
+				if (!inFlightRequests.has(cacheKey)) {
+					const bg = executeFetch().catch(() => ({ success: false } as ApiResponse<T>));
+					inFlightRequests.set(cacheKey, bg);
+				}
+				return stale;
+			}
+		}
+
+		const fetchPromise = executeFetch();
 		inFlightRequests.set(cacheKey, fetchPromise);
 		return await fetchPromise;
 	} catch (error: any) {
@@ -335,7 +379,7 @@ export async function apiPost<T>(
 		const shouldCache =
 			!options?.bypassCache && (options?.ttlSeconds !== undefined ? options.ttlSeconds > 0 : isReportEndpoint);
 		const effectiveTtl = options?.ttlSeconds ?? (isReportEndpoint ? 60 : 0);
-		const requestTimeoutMs = options?.timeoutMs ?? (isReportEndpoint ? 45000 : 15000);
+		const requestTimeoutMs = options?.timeoutMs ?? (isReportEndpoint ? 18000 : 9000);
 
 		// 1. Check in-memory cache
 		if (shouldCache && !options?.forceRefresh) {
@@ -350,7 +394,7 @@ export async function apiPost<T>(
 			return await inFlightRequests.get(cacheKey)!;
 		}
 
-		const fetchPromise = (async (): Promise<ApiResponse<T>> => {
+		const executePost = async (): Promise<ApiResponse<T>> => {
 			try {
 				const response = await fetch(fullUrl, {
 					method: "POST",
@@ -363,6 +407,10 @@ export async function apiPost<T>(
 				if (!response.ok) {
 					const errText = await response.text();
 					const offline = response.status >= 502 && response.status <= 504;
+					if (offline && shouldCache) {
+						const stale = getStaleFallback<T>(cacheKey, Date.now());
+						if (stale) return stale;
+					}
 					return {
 						success: false,
 						isOffline: offline,
@@ -378,31 +426,42 @@ export async function apiPost<T>(
 
 				// Cache successful idempotent responses
 				if (result.success && shouldCache && effectiveTtl > 0) {
-					if (serverCache.size >= MAX_SERVER_CACHE) {
-						const oldest = serverCache.keys().next().value;
-						if (oldest) serverCache.delete(oldest);
-					}
-					serverCache.set(cacheKey, {
-						data: result,
-						expiresAt: Date.now() + effectiveTtl * 1000,
-					});
+					writeCacheEntry(cacheKey, result, effectiveTtl, options?.staleTtlSeconds);
 				}
 
 				return result;
 			} catch (error: any) {
 				console.error(`[API Client POST Error] ${path}:`, error.message);
 				const offline = isOfflineError(error);
+				if (offline && shouldCache) {
+					const stale = getStaleFallback<T>(cacheKey, Date.now());
+					if (stale) return stale;
+				}
 				return {
 					success: false,
 					isOffline: offline,
 					error: offline
-						? "On-premise ERP bridge is unreachable or connection timed out after 6000ms."
+						? `On-premise ERP bridge is unreachable or connection timed out after ${requestTimeoutMs}ms.`
 						: error.message || "Failed to communicate with Database API",
 				};
 			} finally {
 				inFlightRequests.delete(cacheKey);
 			}
-		})();
+		};
+
+		// Serve stale-while-revalidate if within stale window
+		if (shouldCache && !options?.forceRefresh) {
+			const stale = getStaleFallback<T>(cacheKey, now);
+			if (stale) {
+				if (!inFlightRequests.has(cacheKey)) {
+					const bg = executePost().catch(() => ({ success: false } as ApiResponse<T>));
+					inFlightRequests.set(cacheKey, bg);
+				}
+				return stale;
+			}
+		}
+
+		const fetchPromise = executePost();
 
 		if (shouldCache) {
 			inFlightRequests.set(cacheKey, fetchPromise);
