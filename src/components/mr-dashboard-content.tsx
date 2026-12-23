@@ -78,8 +78,41 @@ export async function MrDashboardContent({
 	};
 	isAdminView?: boolean;
 }) {
-	// 1. Get MR Info from legacy schema
-	const mrInfo = await getMRInfo(mrId);
+	const viewerRole = isAdminView ? "ADMIN" : "MR";
+
+	// 1. Batch-fetch MR Info, Overdue Policy, Feature Toggles, and Overdue Evaluation in parallel
+	const [
+		mrInfo,
+		overduePolicy,
+		mrOverdueStatus,
+		salesFeature,
+		stockFeature,
+		partyFeature,
+		productsFeature,
+		claimFeature,
+		overdueFeature,
+		exportFeature,
+	] = await Promise.all([
+		getMRInfo(mrId),
+		getOverdueBlockingStatus(),
+		!isAdminView
+			? import("@/server/actions/overdueEngine")
+					.then(({ evaluateMROverdueStatus }) =>
+						Promise.race([
+							evaluateMROverdueStatus(mrId),
+							new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+						]),
+					)
+					.catch(() => null)
+			: Promise.resolve(null),
+		isFeatureEnabledForRole("sales", viewerRole),
+		isFeatureEnabledForRole("stock", viewerRole),
+		isFeatureEnabledForRole("party", viewerRole),
+		isFeatureEnabledForRole("products", viewerRole),
+		isFeatureEnabledForRole("claim", viewerRole),
+		isFeatureEnabledForRole("overdue", viewerRole),
+		isFeatureEnabledForRole("export", viewerRole),
+	]);
 
 	if (!mrInfo) {
 		return (
@@ -139,7 +172,6 @@ export async function MrDashboardContent({
 					(a) => (a.division || a.manufacturer) === selectedDivision,
 				);
 
-	const overduePolicy = await getOverdueBlockingStatus();
 	const mrMinDate = !isAdminView && overduePolicy.maxDataDays
 		? calculateMaxDataCutoff(overduePolicy.maxDataDays) ?? undefined
 		: undefined;
@@ -246,25 +278,7 @@ export async function MrDashboardContent({
 	allowedTabs.push("overdue");
 	if (canViewExpiry) allowedTabs.push("expiry");
 
-	// Evaluate feature switchboard toggles for current viewer role
-	const viewerRole = isAdminView ? "ADMIN" : "MR";
-	const [
-		salesFeature,
-		stockFeature,
-		partyFeature,
-		productsFeature,
-		claimFeature,
-		overdueFeature,
-		exportFeature,
-	] = await Promise.all([
-		isFeatureEnabledForRole("sales", viewerRole),
-		isFeatureEnabledForRole("stock", viewerRole),
-		isFeatureEnabledForRole("party", viewerRole),
-		isFeatureEnabledForRole("products", viewerRole),
-		isFeatureEnabledForRole("claim", viewerRole),
-		isFeatureEnabledForRole("overdue", viewerRole),
-		isFeatureEnabledForRole("export", viewerRole),
-	]);
+	// Feature switchboard toggles already batched above
 
 	const activeTab =
 		searchParams?.tab && allowedTabs.includes(searchParams.tab)
@@ -445,18 +459,12 @@ export async function MrDashboardContent({
 		qty,
 	}));
 
-	// Evaluate Live Overdue & Impending Block Status
-	const { evaluateMROverdueStatus } = await import(
-		"@/server/actions/overdueEngine"
-	);
-	const mrOverdueStatus = await evaluateMROverdueStatus(mrId);
-
 	const baseUrl = isAdminView ? `/admin/mrs/${mrId}` : `/dashboard`;
 
 	return (
 		<div className="mt-2 space-y-6">
 			{/* Impending Block Warning Modal for 80-90 days */}
-			{!isAdminView && mrOverdueStatus.status === "WARNING" && (
+			{!isAdminView && mrOverdueStatus?.status === "WARNING" && (
 				<MROverdueWarningModal
 					divisionName={mrInfo.division || mrInfo.company}
 					invoices={mrOverdueStatus.warningInvoices}
@@ -465,7 +473,7 @@ export async function MrDashboardContent({
 			)}
 
 			{/* Impending Block Warning Banner */}
-			{!isAdminView && mrOverdueStatus.status === "WARNING" && (
+			{!isAdminView && mrOverdueStatus?.status === "WARNING" && (
 				<div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 shadow-sm">
 					<div className="flex items-center gap-3">
 						<span className="text-2xl">⚠️</span>

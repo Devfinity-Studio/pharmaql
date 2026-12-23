@@ -25,14 +25,14 @@ export default async function MRLayout({ children }: { children: ReactNode }) {
 		redirect("/login");
 	}
 
-	// 1. License Check: If expired/killswitch active, redirect to /license-expired
-	const license = await getLicenseStatus();
+	// 1. License & Maintenance Check in parallel
+	const [license, maintenance] = await Promise.all([
+		getLicenseStatus(),
+		isUnderMaintenance(session.user.role),
+	]);
 	if (license.isBlocked && !(session.user as any).originalDeveloper) {
 		redirect("/license-expired");
 	}
-
-	// 2. Global Maintenance Check: If active for MRs, render maintenance screen
-	const maintenance = await isUnderMaintenance(session.user.role);
 	if (maintenance.inMaintenance && !(session.user as any).originalDeveloper) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-gray-900 p-4 text-white">

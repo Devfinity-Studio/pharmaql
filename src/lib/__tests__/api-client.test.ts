@@ -124,4 +124,37 @@ describe("api-client parameter injection & offline detection", () => {
 
 		global.fetch = originalFetch;
 	});
+
+	it("serves stale-while-revalidate cached data when upstream times out", async () => {
+		const originalFetch = global.fetch;
+		let failNext = false;
+		global.fetch = vi.fn().mockImplementation(() => {
+			if (failNext) {
+				const err = new Error("The operation timed out - ETIMEDOUT");
+				err.name = "TimeoutError";
+				return Promise.reject(err);
+			}
+			return Promise.resolve({
+				ok: true,
+				json: () => Promise.resolve({ success: true, data: [{ item: "Cached Drug" }] }),
+			});
+		}) as any;
+
+		const { apiGet, invalidateApiClientCache } = await import("../api-client");
+		invalidateApiClientCache();
+
+		// Prime cache with 0s fresh TTL (immediately stale) but 60s SWR window
+		const res1 = await apiGet("/api/v1/swr-test", undefined, { ttlSeconds: 0.001, staleTtlSeconds: 60 });
+		expect(res1.success).toBe(true);
+
+		await new Promise((r) => setTimeout(r, 10));
+		failNext = true;
+
+		// Should return stale cached data instead of failing with TimeoutError
+		const res2 = await apiGet("/api/v1/swr-test", undefined, { ttlSeconds: 0.001, staleTtlSeconds: 60 });
+		expect(res2.success).toBe(true);
+		expect((res2.data as any)[0].item).toBe("Cached Drug");
+
+		global.fetch = originalFetch;
+	});
 });
