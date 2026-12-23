@@ -472,7 +472,7 @@
 
 **Goal:** Reduce page and dashboard loading times (incorporating gravitas/performance optimizations) and eliminate application timeout errors by adding resilient timeout fallbacks, auto-refresh recovery, and safe redirect handlers across server actions, API calls, and UI boundaries.
 **Depends on:** Phase 51
-**Status:** Not planned yet
+**Status:** Planned (`52-PLAN.md` ready)
 
 - [ ] **Loading Time & Gravitas Optimization**: Audit slow bottlenecks (session resolution, overdue engine, report queries, SSR streaming) and apply caching, parallelization, and gravitas-driven loading optimizations.
 - [ ] **Application Timeout Fallbacks**: Implement bounded timeouts and graceful fallback handlers on slow server/bridge requests so routes never hang into a Vercel 504/application timeout.
