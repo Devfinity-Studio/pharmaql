@@ -10,6 +10,8 @@ import { getNotices } from "@/server/actions/notices";
 import { OverdueBlockingSwitch } from "@/components/overdue-blocking-switch";
 import { getOverdueBlockingStatus } from "@/server/actions/overduePolicy";
 
+export const maxDuration = 60;
+
 export default async function AdminDashboardPage() {
 	const reqHeaders = await headers();
 	const session = await auth.api.getSession({
