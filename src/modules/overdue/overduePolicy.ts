@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/server/auth";
 import { readServerJson, writeServerJson } from "@/lib/server-storage";
 import { getControlPlaneSql } from "@/lib/control-plane-db";
+import { invalidateTenantCache } from "@/lib/tenant-resolver";
 
 export interface OverduePolicyConfig {
 	disabled: boolean;
@@ -32,21 +33,11 @@ let inMemoryPolicyCache: {
 const CACHE_TTL_MS = 10 * 1000; // 10 seconds
 
 /**
- * Fast synchronous/async check: Is MR overdue blocking disabled?
- * Checks headers (x-tenant-overdue-blocking), in-memory cache, and persistent storage.
+ * Fast check: Is MR overdue blocking disabled?
+ * Reads the persisted tenant overdue policy (tenant_runtime_config / overdue_policy.json)
+ * via 10s in-memory cache, falling back to middleware header only if no policy is persisted.
  */
 export async function isOverdueBlockingDisabled(overrideTenantId?: string): Promise<boolean> {
-	// 1. Check request header set by middleware
-	try {
-		const h = await headers();
-		const headerVal = h.get("x-tenant-overdue-blocking");
-		if (headerVal === "disabled") return true;
-		if (headerVal === "enabled") return false;
-	} catch {
-		// Outside active request context (e.g. background job)
-	}
-
-	// 2. Fallback to persisted policy config
 	const policy = await getOverdueBlockingStatus(overrideTenantId);
 	return Boolean(policy.disabled);
 }
@@ -56,6 +47,7 @@ export async function isOverdueBlockingDisabled(overrideTenantId?: string): Prom
  */
 export async function getOverdueBlockingStatus(overrideTenantId?: string): Promise<OverduePolicyConfig> {
 	let tenantId = overrideTenantId;
+	let headerDisabled: boolean | undefined;
 	let headerDirect: number | undefined;
 	let headerDiv: number | undefined;
 	let headerMaxData: number | null | undefined;
@@ -65,6 +57,9 @@ export async function getOverdueBlockingStatus(overrideTenantId?: string): Promi
 		if (!tenantId) {
 			tenantId = h.get("x-tenant-id") || undefined;
 		}
+		const disabledH = h.get("x-tenant-overdue-blocking");
+		if (disabledH === "disabled") headerDisabled = true;
+		else if (disabledH === "enabled") headerDisabled = false;
 		const directH = Number(h.get("x-tenant-overdue-direct"));
 		if (!isNaN(directH) && directH > 0) headerDirect = directH;
 		const divH = Number(h.get("x-tenant-overdue-division"));
@@ -90,6 +85,7 @@ export async function getOverdueBlockingStatus(overrideTenantId?: string): Promi
 			"overdue_policy.json",
 			{
 				...DEFAULT_POLICY,
+				...(headerDisabled !== undefined ? { disabled: headerDisabled } : {}),
 				...(headerDirect ? { directBlockDays: headerDirect } : {}),
 				...(headerDiv ? { divisionBlockDays: headerDiv } : {}),
 				...(headerMaxData !== undefined ? { maxDataDays: headerMaxData } : {}),
@@ -238,12 +234,13 @@ export async function updateTenantPolicyAction(input: {
 			}
 		} catch {}
 
-		// 4. Invalidate local in-memory cache
+		// 4. Invalidate local in-memory cache and Edge/Node tenant resolver cache
 		inMemoryPolicyCache = {
 			data: newPolicy,
 			tenantId,
 			cachedAt: Date.now(),
 		};
+		invalidateTenantCache(tenantId);
 
 		// 5. Invalidate Admin and MR paths so UI updates instantly
 		try {
