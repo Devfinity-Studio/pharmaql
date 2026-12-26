@@ -1,7 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
-
 import { getAllMRUsers, getMRInfo } from "@/modules/field-mrs/mrInfo";
 import { getMROverrides } from "@/modules/field-mrs/mrs";
 import {
@@ -114,22 +112,15 @@ export async function evaluateMROverdueStatus(
 		outRes.success && outRes.data ? outRes.data : []
 	) as OverduePeriodicalOutstandingRow[];
 
-	let directBlockLimit = 90;
-	let divisionBlockLimit = 95;
-	try {
-		const h = await headers();
-		const directH = Number(h.get("x-tenant-overdue-direct"));
-		const divH = Number(h.get("x-tenant-overdue-division"));
-		if (!isNaN(directH) && directH > 0) directBlockLimit = directH;
-		if (!isNaN(divH) && divH > 0) divisionBlockLimit = divH;
-	} catch {}
+	// Resolve active tenant overdue policy (persisted runtime config takes precedence over stale headers)
+	const { getOverdueBlockingStatus } = await import("./overduePolicy");
+	const policy = await getOverdueBlockingStatus();
+	const isBlockingDisabled = Boolean(policy.disabled);
+	const directBlockLimit = Number(policy.directBlockDays) > 0 ? Number(policy.directBlockDays) : 90;
+	const divisionBlockLimit = Number(policy.divisionBlockDays) > 0 ? Number(policy.divisionBlockDays) : 95;
 
 	const { totalPendingAmt, oldestDays, warningInvoices, blockingInvoices } =
 		evaluateOverdueInvoices(rows, { directBlockDays: directBlockLimit });
-
-	// Check if overdue blocking is disabled by Admin switch
-	const { isOverdueBlockingDisabled } = await import("./overduePolicy");
-	const isBlockingDisabled = await isOverdueBlockingDisabled();
 
 	// If direct block applies (>90 days)
 	if (blockingInvoices.length > 0) {

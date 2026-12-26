@@ -117,4 +117,13 @@ describe("overduePolicy", () => {
 		await updateTenantPolicyAction({ maxDataDays: 0 });
 		expect((await getOverdueBlockingStatus()).maxDataDays).toBeNull();
 	});
+
+	it("prioritizes persisted disabled=true policy over stale x-tenant-overdue-blocking=enabled header", async () => {
+		const { headers } = await import("next/headers");
+		const h = await headers();
+		(h as any).set("x-tenant-overdue-blocking", "enabled");
+
+		await setOverdueBlockingStatusAction(true);
+		expect(await isOverdueBlockingDisabled()).toBe(true);
+	});
 });
