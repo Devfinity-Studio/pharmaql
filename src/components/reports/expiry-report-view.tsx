@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { OfflineReportSync } from "@/components/offline-report-sync";
 import { ReportStationeryHeader } from "@/components/report-stationery-header";
 import { getMRInfo, type MRAssignment } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import {
 	fetchExpiryStock,
 	getExpiryStockStatement,
@@ -92,21 +93,9 @@ export async function ExpiryReportView({
 
 	let rowsToProcess = procResult.success && procResult.data ? procResult.data : [];
 
-	if (company !== "All") {
-		const sel = company.trim().toUpperCase();
-		rowsToProcess = rowsToProcess.filter((r) => {
-			const rowDiv = (r.Division || "").toString().trim().toUpperCase();
-			const rowMkt = (r.MktBy || "").toString().trim().toUpperCase();
-			return (
-				rowDiv === sel ||
-				rowDiv.includes(sel) ||
-				sel.includes(rowDiv) ||
-				rowMkt === sel ||
-				rowMkt.includes(sel) ||
-				sel.includes(rowMkt)
-			);
-		});
-	}
+	rowsToProcess = rowsToProcess.filter((r) =>
+		matchesAssignedDivision(r.Division, r.MktBy, company, selectedAssignments),
+	);
 
 	if (searchParams?.q) {
 		const q = searchParams.q.toLowerCase().trim();

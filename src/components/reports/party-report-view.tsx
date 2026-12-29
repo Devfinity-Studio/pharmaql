@@ -2,6 +2,7 @@ import React from "react";
 import { OfflineReportSync } from "@/components/offline-report-sync";
 import { ReportStationeryHeader } from "@/components/report-stationery-header";
 import { getMRInfo } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import {
 	fetchPartyWiseSales,
 	getPartyCustomerItemSale,
@@ -72,6 +73,12 @@ export async function PartyReportView({
 	}
 
 	const company = searchParams?.division || "All";
+	const assignedList =
+		mrInfo.assignments && mrInfo.assignments.length > 0
+			? mrInfo.assignments
+			: mrInfo.division || mrInfo.company
+				? [{ division: mrInfo.division || null, manufacturer: mrInfo.company || "", company: mrInfo.company || null }]
+				: [];
 	const compCodeToQuery = (() => {
 		if (company === "All") {
 			const allCodes = Array.from(
@@ -121,18 +128,10 @@ export async function PartyReportView({
 	) {
 		let rowsToProcess = partySalesResult.data;
 
-		if (company !== "All") {
-			const sel = company.trim().toUpperCase();
-			rowsToProcess = rowsToProcess.filter((r) => {
-				const rowDiv = (r.Division || "").toString().trim().toUpperCase();
-				if (rowDiv) {
-					return rowDiv === sel || rowDiv.includes(sel) || sel.includes(rowDiv);
-				}
-				const rowComp = (r.MktBy || "").toString().trim().toUpperCase();
-				return (
-					rowComp === sel || rowComp.includes(sel) || sel.includes(rowComp)
-				);
-			});
+		if (assignedList.length > 0) {
+			rowsToProcess = rowsToProcess.filter((r) =>
+				matchesAssignedDivision(r.Division, r.MktBy, company, assignedList),
+			);
 		}
 
 		if (searchParams?.party) {

@@ -6,6 +6,7 @@ import { sanitizeDateRangeForRole } from "@/lib/dateUtils";
 import { rateLimitReportDownload } from "@/lib/rate-limit";
 import { getClientIp, getClientUserAgent } from "@/lib/security";
 import { getMRInfo } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import { getExpiryStockStatement } from "@/server/actions/reportQueries";
 import { auth } from "@/server/auth";
 
@@ -126,14 +127,10 @@ export async function GET(request: Request) {
 
 	let rawRows = procResult.data || [];
 
-	if (company !== "All") {
-		const sel = company.trim().toUpperCase();
-		rawRows = rawRows.filter((r) => {
-			const rowDiv = (r.Division || "").toString().trim().toUpperCase();
-			const rowMkt = (r.MktBy || "").toString().trim().toUpperCase();
-			return rowDiv === sel || rowDiv.includes(sel) || sel.includes(rowDiv) ||
-				   rowMkt === sel || rowMkt.includes(sel) || sel.includes(rowMkt);
-		});
+	if (selectedAssignments.length > 0) {
+		rawRows = rawRows.filter((r) =>
+			matchesAssignedDivision(r.Division, r.MktBy, company, selectedAssignments),
+		);
 	}
 
 	if (search) {
