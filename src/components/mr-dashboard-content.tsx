@@ -24,6 +24,7 @@ import {
 } from "@/server/actions/reportQueries";
 import { getItemDivisionMap } from "@/server/actions/itemCatalog";
 import { calculateMaxDataCutoff } from "@/lib/dateUtils";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import { getOverdueBlockingStatus } from "@/server/actions/overduePolicy";
 import { getMRInfo } from "@/server/actions/mrInfo";
 
@@ -323,7 +324,7 @@ export async function MrDashboardContent({
 						);
 						return { success: false, data: [] };
 					}),
-					selectedDivision !== "All"
+					selectedAssignments.length > 0
 						? getItemDivisionMap(compCodeForProc, mrInfo.locNo || "11")
 						: Promise.resolve<Map<string, string> | null>(null),
 				]);
@@ -335,20 +336,12 @@ export async function MrDashboardContent({
 					const liveRecentInvoices: any[] = [];
 
 					liveSales.data.forEach((row) => {
-						if (selectedDivision !== "All" && itemDivisionMap) {
-							const sel = selectedDivision.trim().toUpperCase();
+						if (itemDivisionMap && selectedAssignments.length > 0) {
 							const name = (row.ItemName || "").toString().trim().toUpperCase();
 							const code = (row.ItemCode || "").toString().trim().toUpperCase();
 							const itemDiv =
 								itemDivisionMap.get(name) || itemDivisionMap.get(code);
-							if (
-								!itemDiv ||
-								!(
-									itemDiv === sel ||
-									itemDiv.includes(sel) ||
-									sel.includes(itemDiv)
-								)
-							) {
+							if (!matchesAssignedDivision(itemDiv, undefined, selectedDivision, selectedAssignments)) {
 								return;
 							}
 						}
@@ -396,22 +389,10 @@ export async function MrDashboardContent({
 				if (liveOut.success && liveOut.data) {
 					let procOutAmt = 0;
 					liveOut.data.forEach((row: OverduePeriodicalOutstandingRow) => {
-						if (selectedDivision !== "All") {
-							const sel = selectedDivision.trim().toUpperCase();
-							const rowDiv = (row.Division || "")
-								.toString()
-								.trim()
-								.toUpperCase();
-							const rowComp = (row.CompCode || "")
-								.toString()
-								.trim()
-								.toUpperCase();
-							const matchesDiv = rowDiv
-								? rowDiv === sel || rowDiv.includes(sel) || sel.includes(rowDiv)
-								: rowComp === sel ||
-									rowComp.includes(sel) ||
-									sel.includes(rowComp);
-							if (!matchesDiv) return;
+						if (selectedAssignments.length > 0) {
+							if (!matchesAssignedDivision(row.Division, row.CompCode, selectedDivision, selectedAssignments)) {
+								return;
+							}
 						}
 
 						const amt = Number(row.Amount || 0);

@@ -12,6 +12,7 @@ import {
 	getProductCatalog,
 } from "@/server/actions/itemCatalog";
 import { getMRInfo } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 
 function formatDisplayDate(val?: string | Date | null): string {
 	if (!val) return "";
@@ -76,6 +77,12 @@ export async function ProductReportView({
 		return <div>No access to products data.</div>;
 
 	const company = searchParams?.division || "All";
+	const assignedList =
+		mrInfo.assignments && mrInfo.assignments.length > 0
+			? mrInfo.assignments
+			: mrInfo.division || mrInfo.company
+				? [{ division: mrInfo.division || null, manufacturer: mrInfo.company || "", company: mrInfo.company || null }]
+				: [];
 	const compCodeToQuery = (() => {
 		if (company === "All") {
 			const allCodes = Array.from(
@@ -114,7 +121,7 @@ export async function ProductReportView({
 					data: null,
 					debugSql: undefined,
 				}),
-		company !== "All"
+		assignedList.length > 0
 			? getItemDivisionMap(compCodeToQuery, mrInfo.locNo || "11")
 			: Promise.resolve<Map<string, string> | null>(null),
 	]);
@@ -130,16 +137,12 @@ export async function ProductReportView({
 	) {
 		let rowsToProcess = procSalesResult.data;
 
-		if (company !== "All" && itemDivisionMap) {
-			const sel = company.trim().toUpperCase();
+		if (itemDivisionMap && assignedList.length > 0) {
 			rowsToProcess = rowsToProcess.filter((r) => {
 				const name = (r.ItemName || "").toString().trim().toUpperCase();
 				const code = (r.ItemCode || "").toString().trim().toUpperCase();
 				const itemDiv = itemDivisionMap.get(name) || itemDivisionMap.get(code);
-				if (!itemDiv) return false;
-				return (
-					itemDiv === sel || itemDiv.includes(sel) || sel.includes(itemDiv)
-				);
+				return matchesAssignedDivision(itemDiv, undefined, company, assignedList);
 			});
 		}
 
