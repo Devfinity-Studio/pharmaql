@@ -2,6 +2,7 @@ import React from "react";
 import { OfflineReportSync } from "@/components/offline-report-sync";
 import { ReportStationeryHeader } from "@/components/report-stationery-header";
 import { getMRInfo } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import {
 	fetchStockAndSales,
 	getStockAndSales,
@@ -131,31 +132,8 @@ export async function StockAndSalesReportView({
 	// Filter rows by assigned divisions/companies to ensure clean data isolation
 	const rawData = response.data;
 	const matchingRows = rawData.filter((row: StockAndSalesRow) => {
-		const rowMktBy = (row.MktBy || row.CompanyCode || row.CompanyName || row.Make || "").toString().trim().toUpperCase();
-		const rowDiv = (row.Division || "").toString().trim().toUpperCase();
-
-		if (company !== "All") {
-			const sel = company.trim().toUpperCase();
-			if (rowDiv && (rowDiv === sel || rowDiv.includes(sel) || sel.includes(rowDiv))) {
-				return true;
-			}
-			if (rowMktBy && (rowMktBy === sel || rowMktBy.includes(sel) || sel.includes(rowMktBy))) {
-				return true;
-			}
-			return selectedAssignments.some((a: any) => {
-				const cCode = (a.companyCode || "").toString().trim().toUpperCase();
-				const mfg = (a.manufacturer || a.company || "").toString().trim().toUpperCase();
-				const div = (a.division || "").toString().trim().toUpperCase();
-				return (cCode && rowMktBy === cCode) || (mfg && rowMktBy === mfg) || (div && rowDiv === div);
-			});
-		}
-
-		// When company === "All", verify against target company codes if available
-		if (targetCodes.length > 0) {
-			const upperCodes = targetCodes.map((c) => c.toUpperCase());
-			if (rowMktBy && upperCodes.includes(rowMktBy)) return true;
-		}
-		return true;
+		const rowMktBy = (row.MktBy || row.CompanyCode || row.CompanyName || row.Make || "").toString().trim();
+		return matchesAssignedDivision(row.Division, rowMktBy, company, selectedAssignments);
 	});
 
 	// Normalize data columns

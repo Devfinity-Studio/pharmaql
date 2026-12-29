@@ -4,6 +4,7 @@ import { OfflineReportSync } from "@/components/offline-report-sync";
 import { ReportStationeryHeader } from "@/components/report-stationery-header";
 import { getCustomerBlockingMap } from "@/server/actions/customerBlocking";
 import { getMRInfo, type MRAssignment } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import {
 	fetchOverdueOutstanding,
 	getMRwisePeriodicalOutstanding,
@@ -152,17 +153,9 @@ export async function OverdueReportView({
 	let rowsToProcess =
 		procResult.success && procResult.data ? procResult.data : [];
 
-	if (company !== "All") {
-		const sel = company.trim().toUpperCase();
-		rowsToProcess = rowsToProcess.filter((r) => {
-			const rowDiv = (r.Division || "").toString().trim().toUpperCase();
-			const rowComp = (r.CompCode || "").toString().trim().toUpperCase();
-			if (rowDiv) {
-				return rowDiv === sel || rowDiv.includes(sel) || sel.includes(rowDiv);
-			}
-			return rowComp === sel || rowComp.includes(sel) || sel.includes(rowComp);
-		});
-	}
+	rowsToProcess = rowsToProcess.filter((r) =>
+		matchesAssignedDivision(r.Division, r.CompCode, company, selectedAssignments),
+	);
 
 	if (searchParams?.party) {
 		const partyFilter = searchParams.party.toLowerCase();

@@ -8,6 +8,7 @@ import { sanitizeDateRangeForRole } from "@/lib/dateUtils";
 import { rateLimitReportDownload } from "@/lib/rate-limit";
 import { getClientIp, getClientUserAgent } from "@/lib/security";
 import { getMRInfo } from "@/server/actions/mrInfo";
+import { matchesAssignedDivision } from "@/lib/division-filter";
 import { getMRwisePeriodicalOutstanding } from "@/server/actions/reportQueries";
 import { auth } from "@/server/auth";
 
@@ -164,7 +165,11 @@ export async function GET(request: Request) {
 	const filename = `${safeDivision}_MRwise_Overdue_AsOn_${dateRangeTag}`;
 
 	let rawOutRows = procResult.data || [];
-	if (division !== "All") {
+	if (selectedAssignments.length > 0) {
+		rawOutRows = rawOutRows.filter((r) =>
+			matchesAssignedDivision(r.Division, r.CompCode, division, selectedAssignments),
+		);
+	} else if (division !== "All") {
 		const sel = division.trim().toUpperCase();
 		rawOutRows = rawOutRows.filter((r) => {
 			const rowDiv = (r.Division || "").toString().trim().toUpperCase();
