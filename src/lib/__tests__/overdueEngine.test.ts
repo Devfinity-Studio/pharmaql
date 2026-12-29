@@ -153,5 +153,24 @@ describe("overdueEngine", () => {
 			expect(result.totalPendingAmt).toBe(580);
 			expect(result.blockingInvoices).toHaveLength(0);
 		});
+
+		it("handles huge directBlockDays (99999999) and invalid DocDate without throwing RangeError", () => {
+			const rows: any[] = [
+				{
+					ID: 8,
+					DocNo: "INV-1008",
+					Customer: "Legacy Meds",
+					DocDate: "0000-00-00",
+					Amount: 1500,
+					AdjAmt: 0,
+					OverDays: -120,
+				},
+			];
+
+			const result = evaluateOverdueInvoices(rows, { directBlockDays: 99999999 });
+			expect(result.totalPendingAmt).toBe(1500);
+			expect(result.oldestDays).toBe(120);
+			expect(result.blockingInvoices).toHaveLength(0);
+		});
 	});
 });
