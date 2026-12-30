@@ -314,7 +314,7 @@ export async function MrDashboardContent({
 					getMRwisePeriodicalOutstanding({
 						mrId,
 						compCode: compCodeForProc,
-						fromDate: defaultFrom,
+						fromDate: searchParams?.from || overduePolicy.overdueFromDate || "2026-04-01",
 						toDate: defaultTo,
 						locNo: mrInfo.locNo || "11",
 					}).catch((err) => {
