@@ -126,4 +126,15 @@ describe("overduePolicy", () => {
 		await setOverdueBlockingStatusAction(true);
 		expect(await isOverdueBlockingDisabled()).toBe(true);
 	});
+
+	it("persists custom overdueFromDate (e.g. last year start or from beginning)", async () => {
+		const res1 = await updateTenantPolicyAction({ overdueFromDate: "2025-04-01" });
+		expect(res1.success).toBe(true);
+		expect(res1.policy?.overdueFromDate).toBe("2025-04-01");
+		expect((await getOverdueBlockingStatus()).overdueFromDate).toBe("2025-04-01");
+
+		const res2 = await updateTenantPolicyAction({ overdueFromDate: "2000-01-01" });
+		expect(res2.success).toBe(true);
+		expect(res2.policy?.overdueFromDate).toBe("2000-01-01");
+	});
 });

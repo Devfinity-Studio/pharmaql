@@ -98,12 +98,20 @@ export async function evaluateMROverdueStatus(
 		}
 	}
 
+	// Resolve active tenant overdue policy first so overdueFromDate applies to both direct and peer scans
+	const { getOverdueBlockingStatus } = await import("./overduePolicy");
+	const policy = await getOverdueBlockingStatus();
+	const isBlockingDisabled = Boolean(policy.disabled);
+	const directBlockLimit = Number(policy.directBlockDays) > 0 ? Number(policy.directBlockDays) : 90;
+	const divisionBlockLimit = Number(policy.divisionBlockDays) > 0 ? Number(policy.divisionBlockDays) : 95;
+	const overdueFromDate = policy.overdueFromDate || "2026-04-01";
+
 	// Fetch live outstanding for this MR
 	const compCode = mrInfo.companyCode || mrInfo.company || "";
 	const outRes = await getMRwisePeriodicalOutstanding({
 		mrId,
 		compCode,
-		fromDate: "2026-04-01",
+		fromDate: overdueFromDate,
 		toDate: new Date().toISOString().split("T")[0],
 		locNo: mrInfo.locNo || "11",
 	});
@@ -111,13 +119,6 @@ export async function evaluateMROverdueStatus(
 	const rows = (
 		outRes.success && outRes.data ? outRes.data : []
 	) as OverduePeriodicalOutstandingRow[];
-
-	// Resolve active tenant overdue policy (persisted runtime config takes precedence over stale headers)
-	const { getOverdueBlockingStatus } = await import("./overduePolicy");
-	const policy = await getOverdueBlockingStatus();
-	const isBlockingDisabled = Boolean(policy.disabled);
-	const directBlockLimit = Number(policy.directBlockDays) > 0 ? Number(policy.directBlockDays) : 90;
-	const divisionBlockLimit = Number(policy.divisionBlockDays) > 0 ? Number(policy.divisionBlockDays) : 95;
 
 	const { totalPendingAmt, oldestDays, warningInvoices, blockingInvoices } =
 		evaluateOverdueInvoices(rows, { directBlockDays: directBlockLimit });
@@ -277,7 +278,7 @@ export async function evaluateMROverdueStatus(
 						const peerOut = await getMRwisePeriodicalOutstanding({
 							mrId: peerId,
 							compCode,
-							fromDate: "2026-04-01",
+							fromDate: overdueFromDate,
 							toDate: new Date().toISOString().split("T")[0],
 							locNo: mrInfo.locNo || "11",
 						});

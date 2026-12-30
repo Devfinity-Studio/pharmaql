@@ -35,6 +35,9 @@ export function AdminPolicySettings({
 	const [maxDataDays, setMaxDataDays] = useState<string>(
 		initialPolicy.maxDataDays ? String(initialPolicy.maxDataDays) : "",
 	);
+	const [overdueFromDate, setOverdueFromDate] = useState<string>(
+		initialPolicy.overdueFromDate || "2026-04-01",
+	);
 
 	const [isPending, startTransition] = useTransition();
 	const [feedbackMsg, setFeedbackMsg] = useState<{
@@ -56,6 +59,7 @@ export function AdminPolicySettings({
 				directBlockDays: parsedDirect,
 				divisionBlockDays: parsedDivision,
 				maxDataDays: parsedMaxData,
+				overdueFromDate,
 			});
 
 			if (res.success && res.policy) {
@@ -63,6 +67,7 @@ export function AdminPolicySettings({
 				setDirectBlockDays(res.policy.directBlockDays);
 				setDivisionBlockDays(res.policy.divisionBlockDays);
 				setMaxDataDays(res.policy.maxDataDays ? String(res.policy.maxDataDays) : "");
+				setOverdueFromDate(res.policy.overdueFromDate || "2026-04-01");
 				setFeedbackMsg({
 					type: "success",
 					text: "Policy settings successfully updated. Changes apply immediately across all MR accounts.",
@@ -241,6 +246,69 @@ export function AdminPolicySettings({
 									days
 								</span>
 							</div>
+						</div>
+					</div>
+				</div>
+
+				{/* 5. Overdue Bills Scan Start Date */}
+				<div className="rounded-xl border border-gray-200 bg-gray-50/50 p-4">
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+						<div>
+							<div className="flex items-center gap-1.5">
+								<CalendarDays className="h-4 w-4 text-blue-600" />
+								<label className="block font-bold text-[#0B2545] text-sm">
+									Overdue Bills Scan From Date
+								</label>
+							</div>
+							<p className="mt-1 font-medium text-gray-500 text-xs">
+								Choose the start date for scanning unpaid overdue bills (for blocking &amp; overdue reports)
+							</p>
+						</div>
+
+						<div className="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								disabled={isPending}
+								onClick={() => setOverdueFromDate("2026-04-01")}
+								className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+									overdueFromDate === "2026-04-01"
+										? "bg-[#0071BC] text-white"
+										: "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+								}`}
+							>
+								Current FY (2026-04-01)
+							</button>
+							<button
+								type="button"
+								disabled={isPending}
+								onClick={() => setOverdueFromDate("2025-04-01")}
+								className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+									overdueFromDate === "2025-04-01"
+										? "bg-[#0071BC] text-white"
+										: "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+								}`}
+							>
+								Last Year (2025-04-01)
+							</button>
+							<button
+								type="button"
+								disabled={isPending}
+								onClick={() => setOverdueFromDate("2000-01-01")}
+								className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+									overdueFromDate === "2000-01-01"
+										? "bg-[#0071BC] text-white"
+										: "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+								}`}
+							>
+								From Start (All Time)
+							</button>
+							<input
+								type="date"
+								value={overdueFromDate}
+								onChange={(e) => setOverdueFromDate(e.target.value)}
+								disabled={isPending}
+								className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-[#0B2545] focus:border-blue-500 focus:outline-none"
+							/>
 						</div>
 					</div>
 				</div>

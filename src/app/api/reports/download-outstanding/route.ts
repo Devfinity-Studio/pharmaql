@@ -8,6 +8,7 @@ import { sanitizeDateRangeForRole } from "@/lib/dateUtils";
 import { rateLimitReportDownload } from "@/lib/rate-limit";
 import { getClientIp, getClientUserAgent } from "@/lib/security";
 import { getMRInfo } from "@/server/actions/mrInfo";
+import { getOverdueBlockingStatus } from "@/server/actions/overduePolicy";
 import { matchesAssignedDivision } from "@/lib/division-filter";
 import { getMRwisePeriodicalOutstanding } from "@/server/actions/reportQueries";
 import { auth } from "@/server/auth";
@@ -120,7 +121,8 @@ export async function GET(request: Request) {
 	});
 	const asOn = sanitizedOutstandingDates.asOn || rawAsOn;
 	const recDate = searchParams.get("recDate") || searchParams.get("receivedDate") || asOn;
-	const finYearStart = "2026-04-01";
+	const overduePolicy = await getOverdueBlockingStatus();
+	const finYearStart = overduePolicy.overdueFromDate || "2026-04-01";
 	const defaultTo = asOn;
 
 	let procResult = await getMRwisePeriodicalOutstanding({
