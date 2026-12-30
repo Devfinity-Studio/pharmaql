@@ -322,6 +322,13 @@ export async function saveTenantAction(
 		const directBlockDays = Number(input.overdue_direct_block_days) || 90;
 		const divisionBlockDays = Number(input.overdue_division_block_days) || 95;
 		const isActive = input.is_active ?? true;
+		const licenseStatus = input.license_status || "ACTIVE";
+		const licenseExpiresAt = input.license_expires_at || "2027-03-31T23:59:59.000Z";
+		const licenseGraceDays =
+			input.license_grace_days !== undefined && input.license_grace_days !== null
+				? Number(input.license_grace_days)
+				: 7;
+		const isLicenseBlocked = Boolean(input.is_license_blocked);
 
 		const apiKeyEncrypted = input.api_server_key?.trim()
 			? encryptSecret(input.api_server_key.trim())
@@ -541,6 +548,10 @@ export async function saveTenantAction(
 					${divisionBlockDays},
 					${Boolean(input.overdue_blocking_disabled)},
 					${input.max_data_days ? Number(input.max_data_days) : null},
+					${licenseStatus},
+					${licenseExpiresAt},
+					${licenseGraceDays},
+					${isLicenseBlocked},
 					${adminEmail},
 					${adminPasswordEncrypted},
 					${smtpHost},
