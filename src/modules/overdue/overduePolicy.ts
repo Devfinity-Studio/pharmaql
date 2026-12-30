@@ -12,15 +12,19 @@ export interface OverduePolicyConfig {
 	directBlockDays: number;
 	divisionBlockDays: number;
 	maxDataDays: number | null;
+	overdueFromDate: string;
 	updatedBy?: string;
 	updatedAt?: string;
 }
+
+const DEFAULT_OVERDUE_FROM_DATE = "2026-04-01";
 
 const DEFAULT_POLICY: OverduePolicyConfig = {
 	disabled: false,
 	directBlockDays: 90,
 	divisionBlockDays: 120,
 	maxDataDays: null,
+	overdueFromDate: DEFAULT_OVERDUE_FROM_DATE,
 };
 
 // In-memory cache to eliminate repetitive queries during tight render/auth loops
@@ -104,6 +108,10 @@ export async function getOverdueBlockingStatus(overrideTenantId?: string): Promi
 					: headerMaxData !== undefined
 						? headerMaxData
 						: null,
+			overdueFromDate:
+				typeof policy.overdueFromDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(policy.overdueFromDate)
+					? policy.overdueFromDate
+					: DEFAULT_OVERDUE_FROM_DATE,
 			updatedBy: policy.updatedBy,
 			updatedAt: policy.updatedAt,
 		};
@@ -153,6 +161,7 @@ export async function updateTenantPolicyAction(input: {
 	directBlockDays?: number;
 	divisionBlockDays?: number;
 	maxDataDays?: number | null;
+	overdueFromDate?: string;
 }): Promise<{ success: boolean; policy?: OverduePolicyConfig; error?: string }> {
 	let h: Headers;
 	try {
@@ -191,6 +200,12 @@ export async function updateTenantPolicyAction(input: {
 					? Number(input.maxDataDays)
 					: null
 				: current.maxDataDays,
+		overdueFromDate:
+			input.overdueFromDate !== undefined
+				? /^\d{4}-\d{2}-\d{2}$/.test(input.overdueFromDate.trim())
+					? input.overdueFromDate.trim()
+					: DEFAULT_OVERDUE_FROM_DATE
+				: current.overdueFromDate || DEFAULT_OVERDUE_FROM_DATE,
 		updatedBy: userEmail,
 		updatedAt: new Date().toISOString(),
 	};

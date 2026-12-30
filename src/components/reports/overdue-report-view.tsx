@@ -4,6 +4,7 @@ import { OfflineReportSync } from "@/components/offline-report-sync";
 import { ReportStationeryHeader } from "@/components/report-stationery-header";
 import { getCustomerBlockingMap } from "@/server/actions/customerBlocking";
 import { getMRInfo, type MRAssignment } from "@/server/actions/mrInfo";
+import { getOverdueBlockingStatus } from "@/server/actions/overduePolicy";
 import { matchesAssignedDivision } from "@/lib/division-filter";
 import {
 	fetchOverdueOutstanding,
@@ -107,7 +108,8 @@ export async function OverdueReportView({
 
 	const asOnDateStr = searchParams?.asOn || searchParams?.to || new Date().toISOString().slice(0, 10);
 	const recDateStr = searchParams?.recDate || searchParams?.receivedDate || asOnDateStr;
-	const finYearStart = "2026-04-01";
+	const overduePolicy = await getOverdueBlockingStatus();
+	const finYearStart = overduePolicy.overdueFromDate || "2026-04-01";
 	const toDateStr = asOnDateStr;
 
 	// 2. Call stored procedure `rptMRwisePeriodicalOutstanding`
