@@ -478,3 +478,15 @@
 - [x] **Application Timeout Fallbacks**: Implement bounded timeouts and graceful fallback handlers on slow server/bridge requests so routes never hang into a Vercel 504/application timeout.
 - [x] **Auto-Refresh & Safe Redirect Recovery**: Add automatic retry/refresh and clean fallback redirects in error boundaries, loading states, and auth/navigation flows when timeouts or transient failures occur.
 - [x] **Verification & Validation**: Verify zero TypeScript errors (`tsc --noEmit`), all Vitest suites passing, and clean Next.js production build.
+
+## Phase 53: Neon CU-Hour & Vercel Hosting Budget Optimization [COMPLETED]
+
+**Goal:** Eliminate excessive Neon Compute Unit (CU) hours and Vercel hosting budget burn (Function Invocations, Compute Duration, Edge Middleware, and Data Transfer) by enabling Neon scale-to-zero, reducing Edge/serverless invocations, throttling/gating background polling (`PresenceBeacon`), caching `server-storage` and `tenant-resolver` reads, and eliminating redundant `getSession()` / ERP / DDL calls.
+**Depends on:** Phase 52
+**Status:** Not planned yet
+
+- [ ] **Neon Endpoint Scale-to-Zero & Compute Caps**: Configure Neon compute auto-suspend (`suspend_timeout_seconds`, e.g., 60–300s instead of `0` always-on) and cap `autoscaling_limit_max_cu` appropriately.
+- [ ] **Vercel Function Invocation & Polling Reduction**: Increase `PresenceBeacon` heartbeat interval (e.g., 30s → 120–180s), pause heartbeats when tab is hidden (`document.visibilityState === "hidden"`), and skip heavy `evaluateMROverdueStatus` / `getMRInfo` checks inside `sendPresenceHeartbeatAction`.
+- [ ] **Edge Middleware & Schema DDL Optimization**: Exclude static/non-tenant assets (`/manifest.webmanifest`, `/sw.js`, `/robots.txt`, `/api/health`) from `middleware.ts`, increase `tenant-resolver` positive cache TTL (with SWR/invalidation), and memoize `initControlPlaneSchema()` once per cold start.
+- [ ] **Serverless Compute Duration & Caching**: Add `Cache-Control` / `s-maxage` headers on read-only API routes, cache `server-storage` reads briefly in memory, and avoid duplicate `getSession()` / overdue evaluations on every request.
+- [ ] **Verification & Validation**: Verify zero TypeScript errors (`tsc --noEmit`), all Vitest suites passing, and clean Next.js production build.

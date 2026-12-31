@@ -89,8 +89,13 @@ export function DevFleetPanel() {
 
 	useEffect(() => {
 		loadData();
-		// Poll every 15 seconds while on this tab
-		const interval = setInterval(loadData, 15000);
+		// Poll every 60 seconds while on this tab and visible
+		const interval = setInterval(() => {
+			if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+				return;
+			}
+			loadData();
+		}, 60000);
 		return () => clearInterval(interval);
 	}, [loadData]);
 
