@@ -478,3 +478,14 @@
 - [x] **Application Timeout Fallbacks**: Implement bounded timeouts and graceful fallback handlers on slow server/bridge requests so routes never hang into a Vercel 504/application timeout.
 - [x] **Auto-Refresh & Safe Redirect Recovery**: Add automatic retry/refresh and clean fallback redirects in error boundaries, loading states, and auth/navigation flows when timeouts or transient failures occur.
 - [x] **Verification & Validation**: Verify zero TypeScript errors (`tsc --noEmit`), all Vitest suites passing, and clean Next.js production build.
+
+## Phase 53: Neon CU-Hour & Hosting Budget Optimization
+
+**Goal:** Eliminate excessive Neon Compute Unit (CU) hours and hosting budget burn by enabling Neon scale-to-zero (auto-suspend), capping max CU, eliminating redundant DDL/schema-init and middleware DB queries, extending Edge/in-memory caching with invalidation, and reducing background polling frequency.
+**Depends on:** Phase 52
+**Status:** Not planned yet
+
+- [ ] **Neon Endpoint Scale-to-Zero & Compute Caps**: Configure Neon compute auto-suspend (`suspend_timeout_seconds`, e.g., 60–300s instead of `0` always-on) and cap `autoscaling_limit_max_cu` appropriately.
+- [ ] **Eliminate Redundant Schema DDL & Middleware DB Hits**: Ensure `initControlPlaneSchema()` runs once per cold start (with module-level memoization), increase `tenant-resolver` positive cache TTL with explicit invalidation, and avoid unnecessary Neon queries on static/unauthenticated/heartbeat paths.
+- [ ] **Background Polling & Query Cost Reduction**: Reduce `PresenceBeacon` / telemetry heartbeat frequency and batch/cache `server-storage` & `overduePolicy` reads so Neon can suspend cleanly during idle periods.
+- [ ] **Verification & Validation**: Verify zero TypeScript errors (`tsc --noEmit`), all Vitest suites passing, and clean Next.js production build.
