@@ -109,10 +109,13 @@ export function DevLivePresence({ mrList = [], tenants = [] }: DevLivePresencePr
 		fetchPresence();
 	}, []);
 
-	// Auto-refresh interval
+	// Auto-refresh interval (paused when tab is hidden)
 	useEffect(() => {
 		if (refreshInterval <= 0) return;
 		const timer = setInterval(() => {
+			if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+				return;
+			}
 			fetchPresence();
 		}, refreshInterval);
 		return () => clearInterval(timer);

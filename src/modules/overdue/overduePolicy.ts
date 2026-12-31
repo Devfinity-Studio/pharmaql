@@ -34,7 +34,7 @@ let inMemoryPolicyCache: {
 	cachedAt: number;
 } | null = null;
 
-const CACHE_TTL_MS = 10 * 1000; // 10 seconds
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes; updateOverduePolicy() refreshes cache immediately
 
 /**
  * Fast check: Is MR overdue blocking disabled?

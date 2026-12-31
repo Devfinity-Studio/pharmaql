@@ -74,6 +74,7 @@ export function NotificationCenter({
 	const popoverRef = useRef<HTMLDivElement>(null);
 	const initialLoadRef = useRef(true);
 	const lastPoppedIdRef = useRef<string | null>(null);
+	const lastFocusLoadAtRef = useRef<number>(0);
 
 	// 1. Initial Load & Permission Detection
 	useEffect(() => {
@@ -83,11 +84,24 @@ export function NotificationCenter({
 		} else {
 			setPushPermission("unsupported");
 		}
+		lastFocusLoadAtRef.current = Date.now();
 		loadNotifications();
 
-		// Refresh alerts periodically (every 30s) and when window gains focus
-		const interval = setInterval(loadNotifications, 30000);
-		const onFocus = () => loadNotifications();
+		// Refresh alerts periodically (every 5 minutes when visible) and on window focus (60s cooldown)
+		const interval = setInterval(() => {
+			if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+				return;
+			}
+			lastFocusLoadAtRef.current = Date.now();
+			loadNotifications();
+		}, 5 * 60 * 1000);
+		const onFocus = () => {
+			if (Date.now() - lastFocusLoadAtRef.current < 60 * 1000) {
+				return;
+			}
+			lastFocusLoadAtRef.current = Date.now();
+			loadNotifications();
+		};
 		window.addEventListener("focus", onFocus);
 
 		return () => {

@@ -38,9 +38,11 @@ const SESSIONS_FILE = "active_sessions.json";
 const ACTIVE_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
 const IDLE_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_SESSION_AGE_MS = 48 * 60 * 60 * 1000; // 48 hours
+const REVOCATION_CACHE_TTL_MS = 60 * 1000; // 60 seconds in-memory cache to avoid hitting Neon on every getSession()
 
 // Queue to serialize atomic writes
 let presenceWriteQueue = Promise.resolve();
+let revocationCache: { data: PresenceStoreData; cachedAt: number } | null = null;
 
 /**
  * Calculates current real-time status of a session based on heartbeat elapsed time.
@@ -71,6 +73,7 @@ async function readPresenceData(): Promise<PresenceStoreData> {
  * Writes presence registry atomically to storage.
  */
 async function writePresenceData(data: PresenceStoreData): Promise<void> {
+	revocationCache = { data, cachedAt: Date.now() };
 	await writeServerJson(SESSIONS_FILE, data);
 }
 
@@ -249,7 +252,13 @@ export async function unrevokeUser(userId: string): Promise<void> {
  */
 export async function checkIsSessionRevoked(userId: string, sessionId?: string): Promise<boolean> {
 	try {
-		const store = await readPresenceData();
+		let store: PresenceStoreData;
+		if (revocationCache && Date.now() - revocationCache.cachedAt < REVOCATION_CACHE_TTL_MS) {
+			store = revocationCache.data;
+		} else {
+			store = await readPresenceData();
+			revocationCache = { data: store, cachedAt: Date.now() };
+		}
 		if (store.revokedUserIds[userId]) return true;
 		if (sessionId && store.sessions[sessionId]?.isRevoked) return true;
 		return false;

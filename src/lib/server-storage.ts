@@ -61,6 +61,10 @@ async function getActiveTenantId(overrideTenantId?: string): Promise<string | nu
  * - If CONTROL_PLANE_DATABASE_URL is set, queries normalized Neon tables (`tenant_notices`, `tenant_features`, `tenant_licenses`, `tenant_runtime_config`).
  * - Otherwise falls back to local disk storage (data/ or /tmp) with dual-location resolution.
  */
+function isSchemaMissingError(err: any): boolean {
+	return err?.code === "42P01" || err?.code === "42703";
+}
+
 export async function readServerJson<T>(
 	filename: string,
 	fallback: T,
@@ -69,10 +73,10 @@ export async function readServerJson<T>(
 	const sql = getControlPlaneSql();
 
 	if (sql) {
-		try {
-			await initControlPlaneRelationalSchema();
-			const isAllTenants = overrideTenantId === "ALL";
-			const tenantId = isAllTenants ? null : await getActiveTenantId(overrideTenantId);
+		for (let attempt = 0; attempt < 2; attempt++) {
+			try {
+				const isAllTenants = overrideTenantId === "ALL";
+				const tenantId = isAllTenants ? null : await getActiveTenantId(overrideTenantId);
 
 			// 1. Relational Mapping for Notices
 			if (filename === "notices.json") {
@@ -172,8 +176,14 @@ export async function readServerJson<T>(
 					}
 				}
 			}
-		} catch (err: any) {
-			console.warn(`[ServerStorage] Neon relational read error for ${filename}:`, err.message);
+			} catch (err: any) {
+				if (attempt === 0 && isSchemaMissingError(err)) {
+					await initControlPlaneRelationalSchema();
+					continue;
+				}
+				console.warn(`[ServerStorage] Neon relational read error for ${filename}:`, err.message);
+				break;
+			}
 		}
 	}
 
@@ -224,9 +234,9 @@ export async function writeServerJson<T>(
 	const sql = getControlPlaneSql();
 
 	if (sql) {
-		try {
-			await initControlPlaneRelationalSchema();
-			const tenantId = await getActiveTenantId(overrideTenantId);
+		for (let attempt = 0; attempt < 2; attempt++) {
+			try {
+				const tenantId = await getActiveTenantId(overrideTenantId);
 
 			// 1. Relational Notices Sync (supports global notices where tenant_id is null or specific tenant)
 			if (filename === "notices.json" && Array.isArray(data)) {
@@ -317,10 +327,16 @@ export async function writeServerJson<T>(
 					return;
 				}
 			}
-		} catch (err: any) {
-			const isFkError = err?.code === "23503" || err?.message?.includes("foreign key constraint");
-			if (!isFkError) {
-				console.warn(`[ServerStorage] Neon relational write error for ${filename}:`, err.message);
+			} catch (err: any) {
+				if (attempt === 0 && isSchemaMissingError(err)) {
+					await initControlPlaneRelationalSchema();
+					continue;
+				}
+				const isFkError = err?.code === "23503" || err?.message?.includes("foreign key constraint");
+				if (!isFkError) {
+					console.warn(`[ServerStorage] Neon relational write error for ${filename}:`, err.message);
+				}
+				break;
 			}
 		}
 	}

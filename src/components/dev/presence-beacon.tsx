@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { sendPresenceHeartbeatAction } from "@/server/actions/presenceActions";
 
-const HEARTBEAT_INTERVAL_MS = 30 * 1000; // 30 seconds
+const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes (throttled to reduce Vercel/Neon load)
+const ROUTE_CHANGE_COOLDOWN_MS = 60 * 1000; // 60 seconds minimum between route-change heartbeats
 const SESSION_STORAGE_KEY = "pharmaql_presence_session_id";
 
 export function PresenceBeacon() {
@@ -15,6 +16,7 @@ export function PresenceBeacon() {
 	const sessionIdRef = useRef<string | null>(null);
 	const isSendingRef = useRef(false);
 	const lastSentUrlRef = useRef<string>("");
+	const lastSentAtRef = useRef<number>(0);
 
 	useEffect(() => {
 		// Restore session ID from sessionStorage if existing in tab
@@ -69,6 +71,7 @@ export function PresenceBeacon() {
 				}
 
 				lastSentUrlRef.current = currentUrl;
+				lastSentAtRef.current = Date.now();
 			} catch (err) {
 				// Non-blocking telemetry error - ignore silently
 			} finally {
@@ -76,14 +79,19 @@ export function PresenceBeacon() {
 			}
 		}
 
-		// Send on mount or route transition
+		// Send on initial mount, or on route transition after cooldown (only when tab is visible)
 		const activeUrl = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ""}`;
-		if (activeUrl !== lastSentUrlRef.current) {
+		const isVisible = typeof document === "undefined" || document.visibilityState === "visible";
+		const cooldownElapsed = lastSentAtRef.current === 0 || Date.now() - lastSentAtRef.current >= ROUTE_CHANGE_COOLDOWN_MS;
+		if (isVisible && activeUrl !== lastSentUrlRef.current && cooldownElapsed) {
 			sendHeartbeat();
 		}
 
-		// Periodic heartbeat timer
+		// Periodic heartbeat timer (paused when tab is hidden)
 		const timer = setInterval(() => {
+			if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+				return;
+			}
 			sendHeartbeat();
 		}, HEARTBEAT_INTERVAL_MS);
 
