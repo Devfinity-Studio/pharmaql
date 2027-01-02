@@ -236,22 +236,109 @@ export async function GET(request: Request) {
 		});
 
 		if (format === "excel") {
+			const formatExp = (raw: any): string => {
+				if (!raw) return "-";
+				const d = new Date(raw);
+				if (isNaN(d.getTime())) return String(raw);
+				const mm = String(d.getMonth() + 1).padStart(2, "0");
+				const yy = String(d.getFullYear()).slice(-2);
+				return `${mm}/${yy}`;
+			};
+
+			interface PartyExcelGroup {
+				custCode: string;
+				customer: string;
+				area: string;
+				city: string;
+				rows: typeof partyRows;
+				totalQty: number;
+				totalFree: number;
+				totalAmt: number;
+			}
+
+			const partyMap = new Map<string, PartyExcelGroup>();
+			for (const r of partyRows) {
+				const key = `${r.CustID || ""}_${r.Customer || "Unknown"}`;
+				let group = partyMap.get(key);
+				if (!group) {
+					group = {
+						custCode: r.CustCode || "",
+						customer: r.Customer || "Unknown Customer",
+						area: r.Area || "",
+						city: r.City || "",
+						rows: [],
+						totalQty: 0,
+						totalFree: 0,
+						totalAmt: 0,
+					};
+					partyMap.set(key, group);
+				}
+				group.rows.push(r);
+				group.totalQty += Number(r.Qty || 0);
+				group.totalFree += Number(r.FQty || 0);
+				group.totalAmt += Number(r.Amt || 0);
+			}
+
+			const groupedExcelRows: Record<string, any>[] = [];
+			for (const group of partyMap.values()) {
+				const custTitle = `${group.customer}${group.custCode ? ` [ ${group.custCode} ]` : ""}${group.area ? ` - ${group.area}` : ""}${group.city ? `, ${group.city}` : ""}`;
+				groupedExcelRows.push({
+					__rowType: "group-header",
+					__groupTitle: custTitle,
+				});
+
+				group.rows.forEach((r, idx) => {
+					groupedExcelRows.push({
+						sno: idx + 1,
+						invNo: r.InvNo || "-",
+						invDt: r.InvDt ? new Date(r.InvDt).toLocaleDateString("en-GB") : "-",
+						itemCode: r.ItemCode || "-",
+						itemName: r.ItemName || "-",
+						packing: r.Packing || "-",
+						batchNo: r.BatchNo || "-",
+						expDt: formatExp(r.ExpDt),
+						qty: Number(r.Qty || 0),
+						free: Number(r.FQty || 0),
+						rate: Number(r.Srate || 0),
+						amt: Number(r.Amt || 0),
+						series: r.Series || "",
+						remarks: r.Remarks || "",
+					});
+				});
+
+				groupedExcelRows.push({
+					__rowType: "subtotal",
+					sno: "",
+					invNo: "",
+					invDt: "",
+					itemCode: "",
+					itemName: `Total for ${group.customer}`,
+					packing: "",
+					batchNo: "",
+					expDt: "",
+					qty: group.totalQty,
+					free: group.totalFree,
+					rate: "",
+					amt: Number(group.totalAmt.toFixed(2)),
+					series: "",
+					remarks: "",
+				});
+			}
+
 			const columns: ExcelColumnDef[] = [
 				{
 					header: "SNo.",
 					key: "sno",
-					width: 8,
+					width: 7,
 					alignment: { horizontal: "center" },
 				},
-				{ header: "Party / Customer", key: "customer", width: 28 },
-				{ header: "City", key: "city", width: 14 },
 				{ header: "Inv No", key: "invNo", width: 12 },
 				{ header: "Inv Date", key: "invDt", width: 12 },
 				{ header: "Item Code", key: "itemCode", width: 12 },
-				{ header: "Item Name", key: "itemName", width: 26 },
+				{ header: "Item Name", key: "itemName", width: 28 },
 				{ header: "Packing", key: "packing", width: 10 },
-				{ header: "Batch No", key: "batchNo", width: 12 },
-				{ header: "Exp Date", key: "expDt", width: 12 },
+				{ header: "Batch No", key: "batchNo", width: 13 },
+				{ header: "Exp Date", key: "expDt", width: 10 },
 				{
 					header: "Qty",
 					key: "qty",
@@ -262,7 +349,7 @@ export async function GET(request: Request) {
 				{
 					header: "Free",
 					key: "free",
-					width: 10,
+					width: 9,
 					numFmt: "#,##0",
 					alignment: { horizontal: "right" },
 				},
@@ -284,10 +371,22 @@ export async function GET(request: Request) {
 				{ header: "Remarks", key: "remarks", width: 16 },
 			];
 
+			const tenantName = reqHeaders.get("x-tenant-name") || undefined;
+			const tenantAddress = reqHeaders.get("x-tenant-address") || undefined;
+			const tenantPhone = reqHeaders.get("x-tenant-phone");
+			const tenantEmail = reqHeaders.get("x-tenant-email");
+			const contactParts = [
+				tenantPhone ? `Ph: ${tenantPhone}` : null,
+				tenantEmail ? `Email: ${tenantEmail}` : null,
+			].filter(Boolean);
+
 			const buffer = await buildStyledExcelBuffer({
 				sheetName: "Partywise Sales",
 				title: "Partywise / Itemwise Sales Statement",
 				metadata: {
+					companyName: tenantName,
+					address: tenantAddress,
+					contactInfo: contactParts.length > 0 ? contactParts.join("  |  ") : undefined,
 					mrName,
 					company:
 						mrInfo.company || (company !== "All" ? company : "All Companies"),
@@ -299,10 +398,10 @@ export async function GET(request: Request) {
 					year: "2026-27",
 				},
 				columns,
-				data: excelRows,
+				data: groupedExcelRows,
 				totals: {
 					sno: "",
-					customer: "GRAND TOTAL :",
+					itemName: `GRAND TOTAL (${partyMap.size} Parties) :`,
 					qty: totalQty,
 					free: totalFree,
 					amt: Number(totalAmt.toFixed(2)),

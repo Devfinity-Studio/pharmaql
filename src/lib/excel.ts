@@ -116,19 +116,53 @@ export async function buildStyledExcelBuffer(options: {
 		};
 	});
 
-	// 4. Data Rows
+	// 4. Data Rows (supports optional __rowType: "group-header" | "subtotal")
 	data.forEach((item, rowIdx) => {
+		const rowType = item.__rowType as "group-header" | "subtotal" | undefined;
 		const row = worksheet.getRow(rowIndex++);
-		row.height = 19;
+
+		if (rowType === "group-header") {
+			row.height = 21;
+			const firstCell = row.getCell(1);
+			firstCell.value = item.__groupTitle ?? "";
+			firstCell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "002B66" } };
+			firstCell.alignment = { vertical: "middle", horizontal: "left" };
+			for (let c = 1; c <= columns.length; c++) {
+				const cell = row.getCell(c);
+				cell.fill = {
+					type: "pattern",
+					pattern: "solid",
+					fgColor: { argb: "EEF6FC" },
+				};
+				cell.border = {
+					top: { style: "thin", color: { argb: "B8D7F5" } },
+					bottom: { style: "thin", color: { argb: "B8D7F5" } },
+					left: c === 1 ? { style: "thin", color: { argb: "B8D7F5" } } : undefined,
+					right: c === columns.length ? { style: "thin", color: { argb: "B8D7F5" } } : undefined,
+				};
+			}
+			if (columns.length > 1) {
+				worksheet.mergeCells(row.number, 1, row.number, columns.length);
+			}
+			return;
+		}
+
+		const isSubtotal = rowType === "subtotal";
+		row.height = isSubtotal ? 20 : 19;
 		const isAlt = rowIdx % 2 === 1;
 
 		columns.forEach((col, colIdx) => {
 			const cell = row.getCell(colIdx + 1);
 			const rawVal = item[col.key];
 			cell.value = rawVal !== undefined && rawVal !== null ? rawVal : "";
-			cell.font = { name: "Calibri", size: 10, color: { argb: "1F2937" } };
+			cell.font = {
+				name: "Calibri",
+				size: 10,
+				bold: isSubtotal,
+				color: { argb: isSubtotal ? "111827" : "1F2937" },
+			};
 
-			if (col.numFmt) {
+			if (col.numFmt && (typeof rawVal === "number" || !isSubtotal)) {
 				cell.numFmt = col.numFmt;
 			}
 
@@ -140,15 +174,22 @@ export async function buildStyledExcelBuffer(options: {
 			cell.fill = {
 				type: "pattern",
 				pattern: "solid",
-				fgColor: { argb: isAlt ? "F8FAFC" : "FFFFFF" },
+				fgColor: { argb: isSubtotal ? "F3F4F6" : isAlt ? "F8FAFC" : "FFFFFF" },
 			};
 
-			cell.border = {
-				top: { style: "thin", color: { argb: "E2E8F0" } },
-				bottom: { style: "thin", color: { argb: "E2E8F0" } },
-				left: { style: "thin", color: { argb: "E2E8F0" } },
-				right: { style: "thin", color: { argb: "E2E8F0" } },
-			};
+			cell.border = isSubtotal
+				? {
+						top: { style: "thin", color: { argb: "9CA3AF" } },
+						bottom: { style: "thin", color: { argb: "9CA3AF" } },
+						left: { style: "thin", color: { argb: "E5E7EB" } },
+						right: { style: "thin", color: { argb: "E5E7EB" } },
+					}
+				: {
+						top: { style: "thin", color: { argb: "E2E8F0" } },
+						bottom: { style: "thin", color: { argb: "E2E8F0" } },
+						left: { style: "thin", color: { argb: "E2E8F0" } },
+						right: { style: "thin", color: { argb: "E2E8F0" } },
+					};
 		});
 	});
 
@@ -193,6 +234,7 @@ export async function buildStyledExcelBuffer(options: {
 		let maxLen = col.header.length;
 
 		data.forEach((row) => {
+			if (row.__rowType === "group-header") return;
 			const cellVal = String(row[col.key] ?? "");
 			if (cellVal.length > maxLen) {
 				maxLen = cellVal.length;
@@ -204,7 +246,7 @@ export async function buildStyledExcelBuffer(options: {
 			if (totVal.length > maxLen) maxLen = totVal.length;
 		}
 
-		worksheet.getColumn(colNum).width = Math.min(Math.max(col.width || (maxLen + 3), 11), 50);
+		worksheet.getColumn(colNum).width = Math.min(Math.max(col.width || 0, maxLen + 3, 10), 50);
 	});
 
 	const buffer = await workbook.xlsx.writeBuffer();
